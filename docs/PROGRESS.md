@@ -56,9 +56,24 @@ It's a small internal developer platform for the STM32F767 oscilloscope firmware
 - BLOCKER: the GitHub repo is PRIVATE, so Argo CD gets "Repository not found" and Actions/GHCR are private too. Asked the user to make it public (recommended), or else Argo CD needs a read-only token.
 - After that, still to verify: Argo syncs, pods run, the migrate hook works, the CI runs on GitHub (hub.yml bumps the tag → GHCR package must be made public), the canary rollback demo with FAIL_RATE=0.3, and the restore drill.
 
+## Session 3 (2026-12-20): MILESTONE, the core platform works end to end
+- The repo is now public. Argo CD syncs the root app and three apps from `deploy/argocd/local`, and all of them are Synced/Healthy.
+- Firmware CI on GitHub works: the release fw-main-d839af7 was published, and the hub imported it automatically (sync from GitHub Releases).
+- Hub CI is fully green after the fixes:
+  - trivy-action is pinned by SHA (v0.36.0).
+  - The Go 1.27 toolchain and modules were upgraded, clearing 49 HIGH/CRITICAL CVEs.
+  - The deploy job commits a tag bump. The GHCR image is public and pulls without credentials.
+- Fixes made during deploy:
+  - Numeric uid 65532 (runAsNonRoot).
+  - `rollout-transform.yaml` (Kustomize nameReference for Rollout).
+  - `Prune=false` on generated ConfigMaps.
+- Canary: a real CI image went 20%→analysis→50%→analysis→100%. ROLLBACK DEMO: FAIL_RATE=0.3 gave a canary error ratio of 0.32, so the rollout aborted. A git revert restored health.
+- Restore drill PASSED (1 build restored = 1 live).
+- When Argo CD gets stuck on an old hook, patch `status.operationState.phase=Terminating` on the Application, then delete the hook Job.
+- The CI bot reformats `deploy/apps/firmware-hub/kustomization.yaml` (kustomize edit), so always `git pull --rebase` before editing and pushing.
+- Beginner guide written: `docs/LEARNING.md`.
+
 ## Next steps
-1. Unblock the repo access, then verify everything listed in Session 2.
-2. (done) deploy/ and infra/local.
-3. `infra/aws`: one t4g.small spot instance with k3s, a security group, and an AWS Budget alarm.
-4. Grafana dashboard JSON, `make restore-drill`, the canary rollback demo, the README and GIFs.
-5. `tasks.py` (Python task runner: up, down, build, upload, restore-drill), `git init`, and push to a GitHub repo the user creates.
+1. `infra/aws`: one t4g.small spot instance with k3s, a security group, and an AWS Budget alarm at $5 (max 300 THB a month). Mirror the aws provider over IPv4 (see the network quirk above). Ask the user before creating any AWS resources or an account.
+2. Record GIFs/screenshots of the canary rollback, Grafana and the hub UI for the README. Polish the README.
+3. Optional: Alertmanager receiver (e.g. email/Discord), the `docs/decisions/` ADRs, and README badges.
