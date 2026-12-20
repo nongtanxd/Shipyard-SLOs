@@ -12,5 +12,5 @@ FROM gcr.io/distroless/static-debian12:nonroot
 LABEL org.opencontainers.image.source="https://github.com/nongtanxd/Shipyard-SLOs"
 COPY --from=build /firmware-hub /firmware-hub
 EXPOSE 8080
-USER nonroot:nonroot
+USER 65532:65532
 ENTRYPOINT ["/firmware-hub"]
