@@ -1,32 +1,33 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - rollout.yaml
-  - analysis.yaml
-  - monitoring.yaml
+- rollout.yaml
+- analysis.yaml
+- monitoring.yaml
 
 configurations:
-  - rollout-transform.yaml
+- rollout-transform.yaml
 
 # CI (hub.yml) rewrites newTag with `kustomize edit set image` after each green build.
 # "local" is the tag `python tasks.py hub-image` loads straight into the kind cluster.
 images:
-  - name: firmware-hub
-    newName: ghcr.io/nongtanxd/firmware-hub
-    newTag: local
+- name: firmware-hub
+  newName: ghcr.io/nongtanxd/firmware-hub
+  newTag: fec760e508f1500263f0d4dd88281a498a8c732e
 
 # Changing any value here creates a new ReplicaSet, so config changes go through the
 # same canary + Prometheus check as code changes. (Set FAIL_RATE to "0.3" to watch a
 # bad release get rolled back automatically.)
 configMapGenerator:
-  - name: firmware-hub-config
-    literals:
-      - SYNC_REPO=nongtanxd/Shipyard-SLOs
-      - SYNC_INTERVAL=5m
-      - FAIL_RATE=0
-  - name: firmware-hub-dashboard
-    files: [dashboard.json]
-    options:
-      disableNameSuffixHash: true
-      labels:
-        grafana_dashboard: "1"
+- literals:
+  - SYNC_REPO=nongtanxd/Shipyard-SLOs
+  - SYNC_INTERVAL=5m
+  - FAIL_RATE=0
+  name: firmware-hub-config
+- files:
+  - dashboard.json
+  name: firmware-hub-dashboard
+  options:
+    disableNameSuffixHash: true
+    labels:
+      grafana_dashboard: "1"
