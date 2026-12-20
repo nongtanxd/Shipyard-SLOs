@@ -62,7 +62,9 @@ module "platform" {
   repo_url   = var.repo_url
   repo_path  = var.repo_path
   node_ports = { for k, v in local.ports : k => v.node_port }
-  depends_on = [kind_cluster.this]
+  # Read-only viewing without login. Safe here: every port is bound to 127.0.0.1.
+  local_anonymous_read = true
+  depends_on           = [kind_cluster.this]
 }
 
 output "kubeconfig_context" {

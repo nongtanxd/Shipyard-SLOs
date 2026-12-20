@@ -12,6 +12,11 @@ terraform {
 
 variable "repo_url" { type = string }
 variable "repo_path" { type = string }
+variable "local_anonymous_read" {
+  description = "Let anyone who can reach Grafana/Argo CD view them read-only without logging in. Only for the local cluster, which listens on 127.0.0.1. Keep false anywhere reachable from the internet."
+  type        = bool
+  default     = false
+}
 variable "node_ports" {
   description = "NodePorts for grafana, argocd and prometheus."
   type        = map(number)
@@ -30,7 +35,9 @@ resource "helm_release" "argocd" {
   values = [yamlencode({
     configs = {
       params = { "server.insecure" = true } # plain HTTP on localhost; no TLS to manage
-      cm     = { "timeout.reconciliation" = "60s" }
+      cm = merge({ "timeout.reconciliation" = "60s" },
+      var.local_anonymous_read ? { "users.anonymous.enabled" = "true" } : {})
+      rbac = var.local_anonymous_read ? { "policy.default" = "role:readonly" } : {}
     }
     server = {
       service = { type = "NodePort", nodePortHttp = var.node_ports["argocd"] }
@@ -82,6 +89,9 @@ resource "helm_release" "monitoring" {
       service = { type = "NodePort", nodePort = var.node_ports["grafana"] }
       # Dashboards come from ConfigMaps labelled grafana_dashboard=1 (see deploy/).
       sidecar = { dashboards = { enabled = true, searchNamespace = "ALL" } }
+      "grafana.ini" = var.local_anonymous_read ? {
+        "auth.anonymous" = { enabled = true, org_role = "Viewer" }
+      } : {}
     }
   })]
 }

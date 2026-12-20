@@ -76,7 +76,14 @@ It's a small internal developer platform for the STM32F767 oscilloscope firmware
 ## Session 4 (2026-12-20)
 - Renamed `docs/` to `Markdown/`, at the user's request, so they can find and read the docs easily. Runbook URLs in the alerts were updated.
 
+## Session 5 (2026-12-20): README polish
+- Screenshots are in `Markdown/images`. They were taken with headless Edge (`--headless=new --timeout=...`; avoid `--virtual-time-budget` on the Argo CD SPA, it hangs).
+- Terraform `local_anonymous_read=true` (local only): Grafana anonymous Viewer and Argo CD anonymous readonly.
+- `tasks.py fw-build` now reads git info on the host (worktrees break git inside the container) and masks the token in logs.
+- Uploaded builds of feature/rtos-modules (13/14), feature/remove-uart (12/13) and feature/remove-llm-comments (5/13, identical sha256 to main, a test-harness regression). The pre-FreeRTOS branches use a different layout and aren't supported.
+- README rewritten: badges, problem, features, rollback demo transcript, findings, screenshots.
+
 ## Next steps
 1. (LATER: the user wants AWS, but not now, since there's no work needing it yet) `infra/aws`: one t4g.small spot instance with k3s, a security group, and an AWS Budget alarm at $5 (max 300 THB a month). Mirror the aws provider over IPv4 (see the network quirk above). Ask the user before creating any AWS resources or an account.
-2. Record GIFs/screenshots of the canary rollback, Grafana and the hub UI for the README. Polish the README.
+2. (done) README screenshots and polish.
 3. Optional: Alertmanager receiver (e.g. email/Discord), the `Markdown/decisions/` ADRs, and README badges.

@@ -1,35 +1,78 @@
 # Shipyard
 
+[![firmware](https://github.com/nongtanxd/Shipyard-SLOs/actions/workflows/firmware.yml/badge.svg)](https://github.com/nongtanxd/Shipyard-SLOs/actions/workflows/firmware.yml)
+[![firmware-hub](https://github.com/nongtanxd/Shipyard-SLOs/actions/workflows/hub.yml/badge.svg)](https://github.com/nongtanxd/Shipyard-SLOs/actions/workflows/hub.yml)
+
 **A small internal developer platform for an STM32 oscilloscope firmware team.**
+Build, test and publish firmware automatically, and run the service that hosts it the way production services are run: containers, Kubernetes, IaC, GitOps, canary releases with automatic rollback, SLOs and backups.
 
-The firmware ([pmipheta/project-mad](https://github.com/pmipheta/project-mad)) used to build only inside STM32CubeIDE on one laptop, and its tests were run by hand. Nobody could easily answer which `.bin` was the latest one that passed its tests. Shipyard fixes that:
+![Firmware Hub](Markdown/images/hub-builds.png)
 
-- **Firmware CI:** every firmware commit is built in a container (arm-none-eabi-gcc, no IDE needed) and checked by the repo's 13 host test suites. The result is published as a release with a manifest of test results, flash/RAM size and checksum.
-- **Firmware Hub:** a small Go web app where teammates see every build by branch, which one is the "latest green" build, and how the size changed. They download the `.bin` to flash from there.
-- **The platform behind the hub:**
-  - Kubernetes, built with Terraform.
-  - GitOps deploys with Argo CD.
-  - Canary releases with Argo Rollouts, which roll back automatically when Prometheus sees errors.
-  - A 99% SLO with burn-rate alerts and runbooks.
-  - Postgres with nightly backups and a restore drill.
+## The problem
 
-See [Markdown/architecture.md](Markdown/architecture.md) for the diagram. New to these tools? Start with [Markdown/LEARNING.md](Markdown/LEARNING.md).
+The firmware ([pmipheta/project-mad](https://github.com/pmipheta/project-mad), a FreeRTOS oscilloscope on a NUCLEO-F767ZI) could only be built inside STM32CubeIDE on one laptop, and its 13 host test suites were run by hand. Nobody could easily answer *"which `.bin` is the latest one that passed its tests, on which branch?"*
+
+## What Shipyard does
+
+| | |
+|---|---|
+| **Firmware CI** | Every firmware commit is built in a container (arm-none-eabi-gcc, no IDE) and checked by the repo's own host tests. The result is published as a GitHub Release with `manifest.json`: tests, flash/RAM size, sha256. |
+| **Firmware Hub** | A Go web app that imports those releases. It shows builds per branch, test results and size changes, and serves the `.bin` with a checksum. |
+| **Infrastructure as Code** | Terraform creates the Kubernetes cluster (kind) and installs Argo CD, Argo Rollouts, Prometheus, Grafana and Alertmanager with Helm. |
+| **GitOps CD** | CI tests the hub, builds it, scans it with Trivy, pushes it to GHCR, and then only **commits the new image tag to git**. Argo CD makes the cluster match git. A rollback is a `git revert`. |
+| **Canary releases** | Argo Rollouts shifts traffic 20% → 50% → 100%. Before each step it asks Prometheus for the canary's own error ratio and **aborts automatically** at 5% or more. |
+| **SRE** | A 99% availability SLO with multi-window burn-rate alerts, runbooks, a Grafana dashboard, nightly `pg_dump` backups and an automated restore drill. |
+
+![Architecture](Markdown/images/argocd-hub-tree.png)
+
+Full diagram: [Markdown/architecture.md](Markdown/architecture.md). New to these tools? Start with [Markdown/LEARNING.md](Markdown/LEARNING.md).
+
+## Demo: a bad release is rejected automatically
+
+A config change that makes 30% of requests fail (`FAIL_RATE=0.3`) was pushed to git like any other release:
+
+```text
+$ git commit -m "demo: bad release (FAIL_RATE=0.3)" && git push
+16:00:04  Rollout Paused  step=1      # canary pod gets 20% of traffic
+16:01:06  Rollout Degraded
+RolloutAborted: Rollout aborted update to revision 4: Step-based analysis phase error/failed:
+Metric "canary-error-ratio" assessed Failed due to failed (1) > failureLimit (0)
+canary-error-ratio Failed [0.3206]                         # 32% errors vs 5% limit
+$ git revert HEAD && git push                              # GitOps rollback; stable never stopped serving
+```
+
+The dashboard shows it: traffic moving between versions (top right), and the bad canary's error spike at 16:00 (bottom right), cut off by the abort.
+
+![Grafana dashboard](Markdown/images/grafana-dashboard.png)
+
+## Real findings the platform surfaced
+
+- **The security gate worked.** Trivy blocked the first images: 49 HIGH/CRITICAL CVEs in outdated Go modules and the old Go toolchain. Upgrading cleared all of them, and only then could anything deploy.
+- **A test harness regression.** Branch `feature/remove-llm-comments` builds a **byte-identical** `.bin` to `main` (same sha256), but only 5/13 host test suites pass. Removing comments broke the tests, which find functions in the source by text, not the firmware.
+
+  ![Build detail](Markdown/images/hub-build-detail.png)
+- **The rollback demo found a platform bug.** Argo CD pruned the old generated ConfigMap that the *stable* pods still needed. Fixed with `Prune=false` on generated ConfigMaps.
+
+More debugging stories are in [Markdown/LEARNING.md §5](Markdown/LEARNING.md#5-what-actually-happened-while-building-it-real-problems-real-fixes).
 
 ## Run it locally (free)
 
 You need Docker Desktop, kind, kubectl, Helm, Terraform, Go and Python 3.
 
 ```bash
-python tasks.py up          # kind cluster + Argo CD + Rollouts + Prometheus/Grafana, then GitOps takes over
+python tasks.py up                        # cluster + platform via Terraform, then Argo CD deploys from git
 python tasks.py status
-python tasks.py passwords
+python tasks.py fw-build ../project-mad   # build + test any firmware checkout
+python tasks.py upload                    # push that build to the local hub
+python tasks.py restore-drill             # back up, restore into a scratch DB, compare
+python tasks.py down
 ```
 
 | | |
 |---|---|
 | Firmware Hub | http://localhost:8080 |
-| Grafana | http://localhost:3000 |
-| Argo CD | http://localhost:8081 |
+| Grafana (read-only, no login locally) | http://localhost:3000 |
+| Argo CD (read-only, no login locally) | http://localhost:8081 |
 | Prometheus | http://localhost:9090 |
 
 ## Repo map
@@ -40,6 +83,10 @@ python tasks.py passwords
 | `services/firmware-hub/` | Go service: web UI, API, GitHub release sync, Postgres, Prometheus metrics |
 | `.github/workflows/` | `firmware.yml` (firmware CI), `hub.yml` (test, scan, push, GitOps tag bump) |
 | `deploy/` | Kustomize apps plus Argo CD Applications (the GitOps source of truth) |
-| `infra/` | Terraform: `local` (kind), `modules/platform` (Helm add-ons) |
-| `Markdown/` | All the docs: beginner guide (LEARNING.md), architecture diagram, runbooks, progress log |
-| `tasks.py` | Task runner: up, down, fw-build, upload, backup, restore-drill |
+| `infra/` | Terraform: `local` (kind) and `modules/platform` (Helm add-ons) |
+| `Markdown/` | Beginner guide, architecture, runbooks, progress log, screenshots |
+| `tasks.py` | Task runner |
+
+## Tech
+
+Go · Python · Docker · Kubernetes (kind) · Terraform · Helm · Kustomize · GitHub Actions · GHCR · Trivy · Argo CD · Argo Rollouts · Prometheus · Grafana · Alertmanager · PostgreSQL

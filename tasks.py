@@ -27,8 +27,10 @@ IMAGE = "ghcr.io/nongtanxd/firmware-hub:local"
 SECRETS_FILE = ROOT / ".secrets" / "local.json"
 
 
-def sh(*cmd, check=True, capture=False, input=None):
-    print("+", " ".join(cmd), flush=True)
+def sh(*cmd, check=True, capture=False, input=None, quiet=False):
+    shown = " ".join("Authorization: Bearer ***" if c.startswith("Authorization:") else c for c in cmd)
+    if not quiet:
+        print("+", shown, flush=True)
     r = subprocess.run(cmd, check=check, text=True, input=input,
                        capture_output=capture)
     return r.stdout.strip() if capture else r.returncode
@@ -111,8 +113,17 @@ def passwords():
 def fw_build(src: str):
     out = ROOT / "out"
     out.mkdir(exist_ok=True)
-    sh("docker", "build", "-t", "fw-toolchain:dev", str(ROOT / "toolchain"))
-    sh("docker", "run", "--rm", "-v", f"{Path(src).resolve()}:/src:ro", "-v", f"{out}:/out",
+    src = Path(src).resolve()
+    # Read git info here on the host: inside the container a worktree's .git file points
+    # at a Windows path that does not exist there.
+    def git(*a):
+        return sh("git", "-C", str(src), *a, capture=True, check=False, quiet=True)
+    env = {"FW_BRANCH": git("rev-parse", "--abbrev-ref", "HEAD"),
+           "FW_COMMIT": git("rev-parse", "HEAD"),
+           "FW_COMMIT_MSG": git("log", "-1", "--format=%s")}
+    sh("docker", "build", "-q", "-t", "fw-toolchain:dev", str(ROOT / "toolchain"))
+    sh("docker", "run", "--rm", "-v", f"{src}:/src:ro", "-v", f"{out}:/out",
+       *[x for k, v in env.items() if v for x in ("-e", f"{k}={v}")],
        "fw-toolchain:dev", "/src", "/out")
 
 
