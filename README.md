@@ -55,6 +55,20 @@ The dashboard shows it: traffic moving between versions (top right), and the bad
 
 More debugging stories are in [Markdown/LEARNING.md §5](Markdown/LEARNING.md#5-what-actually-happened-while-building-it-real-problems-real-fixes).
 
+## Host your own apps
+
+Shipyard is not just for the firmware. Any web app or API can use the same golden path: add a repo link to [`apps.toml`](apps.toml) and run `python tasks.py apps`.
+
+```toml
+[[app]]
+name = "demo-app"
+repo = "https://github.com/nongtanxd/shipyard-demo-app"
+health = "/healthz"
+metrics = true
+```
+
+The app repo only needs a Dockerfile and an 8-line workflow that calls Shipyard's shared build. Shipyard watches the repo, deploys each new image as a canary, and adds monitoring and SLO alerts. See [Markdown/ONBOARDING.md](Markdown/ONBOARDING.md).
+
 ## Run it locally (free)
 
 You need Docker Desktop, kind, kubectl, Helm, Terraform, Go and Python 3.
@@ -85,6 +99,8 @@ python tasks.py down
 | `deploy/` | Kustomize apps plus Argo CD Applications (the GitOps source of truth) |
 | `infra/` | Terraform: `local` (kind) and `modules/platform` (Helm add-ons) |
 | `Markdown/` | Beginner guide, architecture, runbooks, progress log, screenshots |
+| `apps.toml`, `apps.py` | Hosted apps: config, plus the renderer and repo watcher |
+| `examples/demo-app/` | Smallest app that follows the hosting contract |
 | `tasks.py` | Task runner |
 
 ## Tech

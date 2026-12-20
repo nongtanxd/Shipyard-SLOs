@@ -91,6 +91,16 @@ It's a small internal developer platform for the STM32F767 oscilloscope firmware
 - `.github/workflows/terraform.yml`: fmt check plus init/validate for all 3 roots (no credentials).
 - To actually use it: the user creates an AWS account and an access key (env AWS_ACCESS_KEY_ID/SECRET or `aws configure`), then runs `python tasks.py aws-up their@email`. The demo runs, then `aws-down`.
 
+## Session 7 (2026-12-20): option B, hosting other repos
+- `apps.toml` (TOML, so Python's stdlib can read it) is the input. Required fields: name and repo.
+- `apps.py render` writes `deploy/apps/<name>/` (Rollout with a 50% canary step, plus analysis if `metrics=true`; Service; ServiceMonitor; AnalysisTemplate; PrometheusRule; config) and `deploy/argocd/local/<name>.yaml`. Every app gets its own namespace. Files carry a GENERATED header.
+- `apps.py sync`: latest commit on the branch → anonymous GHCR manifest check → bump newTag. Tested against the real GHCR (existing tag True, fake tag False).
+- Workflows: `app-build.yml` (reusable, called by app repos) and `apps-sync.yml` (every 10 minutes, on dispatch, and on apps.toml changes; it fails if deploy/ isn't re-rendered).
+- `examples/demo-app` (Go stdlib, hand-written /metrics). It was tested in kind with a local image: healthy, and scraped with pod_template_hash.
+- `tasks.py apps` / `tasks.py open NAME`.
+- WAITING ON THE USER: create the empty public repo nongtanxd/shipyard-demo-app. Then push `examples/demo-app` to it and verify the full loop (build → sync → canary).
+- User's Claude Code settings: C:\Users\admin\.claude\settings.json.
+
 ## Next steps
 1. (CODE DONE; apply later when the user has an AWS account) `infra/aws`: one t4g.small spot instance with k3s, a security group, and an AWS Budget alarm at $5 (max 300 THB a month). Mirror the aws provider over IPv4 (see the network quirk above). Ask the user before creating any AWS resources or an account.
 2. (done) README screenshots and polish.

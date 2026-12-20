@@ -1,0 +1,13 @@
+name: shipyard
+# Builds this repo's Dockerfile, scans it, and publishes ghcr.io/<owner>/<repo>:<commit>.
+# Shipyard notices the new image within ~10 minutes and deploys it as a canary.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build:
+    uses: nongtanxd/Shipyard-SLOs/.github/workflows/app-build.yml@main

@@ -1,0 +1,47 @@
+# Watches every repo listed in apps.toml. When a repo's newest commit has a published
+# image, write that tag into deploy/ and commit. Argo CD then rolls it out as a canary.
+# Polling (instead of the app repo pushing here) means app repos need no tokens for Shipyard.
+name: apps-sync
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["apps.toml", "apps.py"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apps-sync
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check rendered files match apps.toml
+        run: |
+          python apps.py render > /dev/null
+          if ! git diff --quiet -- deploy; then
+            echo "::error::deploy/ is out of date. Run 'python apps.py render' and commit."; git diff --stat; exit 1
+          fi
+      - name: Find new images
+        id: sync
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python apps.py sync
+      - name: Commit
+        if: steps.sync.outputs.changed != ''
+        env:
+          CHANGED: ${{ steps.sync.outputs.changed }}
+        run: |
+          git config user.name "shipyard-bot"
+          git config user.email "shipyard-bot@users.noreply.github.com"
+          git commit -am "deploy: $CHANGED"
+          git pull --rebase && git push

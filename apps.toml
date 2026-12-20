@@ -1,0 +1,22 @@
+# Apps hosted on Shipyard. Add a repo here, run `python tasks.py apps`, commit and push.
+# Shipyard then builds nothing itself: the app repo builds its own image with the shared
+# workflow (see Markdown/ONBOARDING.md), and Shipyard's apps-sync job notices each new
+# image and deploys it as a canary.
+#
+# Fields (only name and repo are required):
+#   name     short lowercase name, also the Kubernetes namespace     e.g. "todo-api"
+#   repo     GitHub URL of the app                                    e.g. "https://github.com/you/todo-api"
+#   branch   branch to deploy                                         default "main"
+#   port     port the app listens on inside the container             default 8080
+#   health   path that returns 200 when the app is ready              default "/"
+#   replicas pods to run (2 means the canary is 1 pod = 50%)          default 2
+#   metrics  true if the app serves Prometheus http_requests_total{code} on /metrics;
+#            enables the automatic error-rate check and SLO alerts    default false
+#   env      plain settings passed to the app, e.g. { GREETING = "hi" }
+
+[[app]]
+name = "demo-app"
+repo = "https://github.com/nongtanxd/shipyard-demo-app"
+health = "/healthz"
+metrics = true
+env = { GREETING = "Hello from Shipyard" }

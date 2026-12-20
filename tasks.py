@@ -11,6 +11,10 @@
   python tasks.py backup          run the pg_dump backup job now
   python tasks.py restore-drill   restore the newest backup into a scratch DB and compare
 
+  Hosting other repos (see Markdown/ONBOARDING.md):
+  python tasks.py apps            render apps.toml into deploy/ (then commit + push)
+  python tasks.py open NAME [PORT] open an app at http://localhost:PORT (default 9000)
+
   AWS (costs money while it runs; see infra/aws/main.tf):
   python tasks.py aws-up EMAIL    create one k3s spot server + platform; EMAIL gets budget alerts
   python tasks.py aws-down        destroy everything on AWS (do this after every demo)
@@ -191,6 +195,15 @@ def restore_drill():
     sys.exit(0 if ok else 1)
 
 
+def apps():
+    sh(sys.executable, str(ROOT / "apps.py"), "render")
+
+
+def open_app(name, port="9000"):
+    print(f"{name} -> http://localhost:{port}   (Ctrl+C to stop)")
+    kubectl("port-forward", "-n", name, f"svc/{name}", f"{port}:80", check=False)
+
+
 AWS_DIR = ROOT / "infra" / "aws"
 AWS_KEY = ROOT / ".secrets" / "aws_ed25519"
 AWS_KUBECONFIG = ROOT / ".secrets" / "aws-kubeconfig.yaml"
@@ -254,6 +267,7 @@ COMMANDS = {
     "up": up, "down": down, "status": status, "passwords": passwords, "secrets": apply_secrets,
     "hub-image": hub_image, "fw-build": fw_build, "upload": upload, "backup": backup,
     "restore-drill": restore_drill, "aws-up": aws_up, "aws-down": aws_down,
+    "apps": apps, "open": open_app,
 }
 
 if __name__ == "__main__":
