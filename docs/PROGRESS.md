@@ -40,9 +40,25 @@ It's a small internal developer platform for the STM32F767 oscilloscope firmware
 - Note: the PowerShell tool needs PATH refreshed after the installs. Use `$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')`.
 - Not a git repo yet. The user hasn't created the GitHub repo yet, so CI hasn't run on GitHub.
 
+
+## Session 2 (2026-12-20, later)
+- Wrote `deploy/`:
+  - Argo CD Applications in `deploy/argocd/local`: postgres, firmware-hub, loadgen.
+  - firmware-hub: a Rollout (5 replicas, canary 20%→50% with Prometheus analysis), a PreSync migrate Job, a NodePort 30080, a ServiceMonitor that relabels the pod-template hash, PrometheusRule SLO burn-rate alerts, and the Grafana dashboard ConfigMap.
+  - postgres: a StatefulSet and a nightly pg_dump CronJob writing to the `pg-backups` PVC.
+  - loadgen: synthetic traffic, so the canary gets measured.
+- `infra/local`: kind with NodePorts on localhost (8080 hub, 3000 Grafana, 8081 Argo CD, 9090 Prometheus). `infra/modules/platform`: Helm releases for argo-cd 10.20.12, argo-rollouts 2.44.1 and kube-prometheus-stack 96.9.1, plus argocd-apps 2.0.10 for the root app.
+- `tasks.py`: up, down, status, passwords, secrets, hub-image, fw-build, upload, backup, restore-drill. Secrets are random, kept in `.secrets/local.json` (gitignored), and created as k8s Secrets outside git.
+- `docs/runbooks.md`, README, and `.gitattributes` forcing LF line endings.
+- Git: repo initialized with local user nongtanxd / noreply email. Remote is github.com/nongtanxd/Shipyard-SLOs, and commit f9e541e is pushed.
+- `python tasks.py up` WORKS: the cluster and all Helm releases are up.
+- NETWORK QUIRK: IPv6 to registry.terraform.io/releases.hashicorp.com fails on this PC. The helm 3.3.0 and kind 0.13.0 providers were downloaded over IPv4, verified by checksum, and put into %APPDATA%/terraform.d/plugins (the implicit local mirror). Any new provider (e.g. aws) needs the same trick.
+- BLOCKER: the GitHub repo is PRIVATE, so Argo CD gets "Repository not found" and Actions/GHCR are private too. Asked the user to make it public (recommended), or else Argo CD needs a read-only token.
+- After that, still to verify: Argo syncs, pods run, the migrate hook works, the CI runs on GitHub (hub.yml bumps the tag → GHCR package must be made public), the canary rollback demo with FAIL_RATE=0.3, and the restore drill.
+
 ## Next steps
-1. `deploy/`: Kustomize manifests (Rollout, Service, Postgres StatefulSet, migrate Job hook, backup CronJob, AnalysisTemplate, ServiceMonitor, PrometheusRule SLO alerts) and Argo CD Applications.
-2. `infra/local`: Terraform for kind and the Helm releases (argo-cd, argo-rollouts, kube-prometheus-stack).
+1. Unblock the repo access, then verify everything listed in Session 2.
+2. (done) deploy/ and infra/local.
 3. `infra/aws`: one t4g.small spot instance with k3s, a security group, and an AWS Budget alarm.
 4. Grafana dashboard JSON, `make restore-drill`, the canary rollback demo, the README and GIFs.
 5. `tasks.py` (Python task runner: up, down, build, upload, restore-drill), `git init`, and push to a GitHub repo the user creates.

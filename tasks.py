@@ -79,7 +79,7 @@ def hub_image():
 
 def up():
     tf = ["terraform", f"-chdir={ROOT / 'infra' / 'local'}"]
-    sh(*tf, "init", "-upgrade", "-input=false")
+    sh(*tf, "init", "-input=false")
     sh(*tf, "apply", "-auto-approve", "-input=false")
     apply_secrets()
     hub_image()
