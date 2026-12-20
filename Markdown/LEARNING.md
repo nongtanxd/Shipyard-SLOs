@@ -105,7 +105,7 @@ That's what "Platform Engineering" means: you build the roads, so product teams 
   - **SLA** is a contractual promise to customers. We don't have one.
 - **Error budget:** the 1% you're *allowed* to fail. If you burn it fast, stop shipping features and fix reliability.
 - **Burn rate:** how fast you're spending the budget. 14.4x means the month's budget is gone in about 2 days, which pages someone. 6x means about 5 days, which raises a warning.
-- **Runbook:** written steps for responding to a specific alert (`docs/runbooks.md`).
+- **Runbook:** written steps for responding to a specific alert (`Markdown/runbooks.md`).
 - **Backup / restore drill:** a backup you have never restored is just a hope. The drill restores the newest dump into a scratch database and compares it to the live data.
 - **Migration:** a versioned change to the database structure (`migrations/0001_init.sql`), applied automatically and exactly once.
 
@@ -129,7 +129,7 @@ That's what "Platform Engineering" means: you build the roads, so product teams 
 | `deploy/` | Kubernetes YAML, Kustomize, Argo CD | The desired state of the cluster: the GitOps source of truth |
 | `infra/` | Terraform, Helm | Creates the cluster and installs Argo CD, Rollouts, Prometheus and Grafana |
 | `tasks.py` | Python | One-command shortcuts: up, down, status, backup, restore-drill… |
-| `docs/` | Markdown, Mermaid | Architecture diagram, runbooks, this guide, progress log |
+| `Markdown/` | Markdown, Mermaid | Architecture diagram, runbooks, this guide, progress log |
 
 ---
 

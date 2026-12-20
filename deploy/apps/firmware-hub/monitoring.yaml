@@ -46,25 +46,25 @@ spec:
           labels: { severity: critical }
           annotations:
             summary: firmware-hub is burning its error budget 14.4x too fast
-            runbook_url: https://github.com/nongtanxd/Shipyard-SLOs/blob/main/docs/runbooks.md#firmwarehuberrorbudgetburnfast
+            runbook_url: https://github.com/nongtanxd/Shipyard-SLOs/blob/main/Markdown/runbooks.md#firmwarehuberrorbudgetburnfast
         - alert: FirmwareHubErrorBudgetBurnSlow
           expr: slo:sli_error:ratio_rate30m > (6 * 0.01) and slo:sli_error:ratio_rate6h > (6 * 0.01)
           for: 15m
           labels: { severity: warning }
           annotations:
             summary: firmware-hub is burning its error budget 6x too fast
-            runbook_url: https://github.com/nongtanxd/Shipyard-SLOs/blob/main/docs/runbooks.md#firmwarehuberrorbudgetburnslow
+            runbook_url: https://github.com/nongtanxd/Shipyard-SLOs/blob/main/Markdown/runbooks.md#firmwarehuberrorbudgetburnslow
         - alert: FirmwareHubDown
           expr: absent(up{namespace="shipyard", service="firmware-hub"} == 1)
           for: 5m
           labels: { severity: critical }
           annotations:
             summary: no firmware-hub pod is being scraped
-            runbook_url: https://github.com/nongtanxd/Shipyard-SLOs/blob/main/docs/runbooks.md#firmwarehubdown
+            runbook_url: https://github.com/nongtanxd/Shipyard-SLOs/blob/main/Markdown/runbooks.md#firmwarehubdown
         - alert: FirmwareHubSyncStale
           expr: time() - firmware_hub_last_sync_success_timestamp_seconds > 3600
           for: 10m
           labels: { severity: warning }
           annotations:
             summary: no successful GitHub release sync for over an hour
-            runbook_url: https://github.com/nongtanxd/Shipyard-SLOs/blob/main/docs/runbooks.md#firmwarehubsyncstale
+            runbook_url: https://github.com/nongtanxd/Shipyard-SLOs/blob/main/Markdown/runbooks.md#firmwarehubsyncstale

@@ -7,7 +7,7 @@ It's a small internal developer platform for the STM32F767 oscilloscope firmware
 - The Go "firmware-hub" service imports those releases and serves them.
 - The hub runs on Kubernetes with GitOps (Argo CD), canary releases (Argo Rollouts), Prometheus SLOs, and Postgres with backups.
 - Infrastructure is Terraform: kind locally, plus an optional single EC2 spot server running k3s.
-- See `docs/architecture.md` for the diagram.
+- See `Markdown/architecture.md` for the diagram.
 
 ## Decisions from the user
 - Deadline: 2 weeks, so the scope is kept small and simple. No complicated frameworks.
@@ -27,7 +27,7 @@ It's a small internal developer platform for the STM32F767 oscilloscope firmware
   - Tests are in `server_test.go`. The Postgres test runs when `TEST_DATABASE_URL` is set.
 - [x] `.github/workflows/firmware.yml`: build and test the firmware, then publish the release `fw-<branch>-<sha7>`.
 - [x] `.github/workflows/hub.yml`: tests with Postgres, image build, Trivy scan, push to GHCR, then a bump of the tag in `deploy/apps/firmware-hub`.
-- [x] `docs/architecture.md`: the Mermaid workflow diagram.
+- [x] `Markdown/architecture.md`: the Mermaid workflow diagram.
 
 ## Verified on the user's PC (2026-12-20)
 - Installed with winget: Go 1.27, Docker Desktop 29 (WSL2), kind, kubectl, Helm, Terraform. Not installed: make (a Python task script will be used instead).
@@ -49,7 +49,7 @@ It's a small internal developer platform for the STM32F767 oscilloscope firmware
   - loadgen: synthetic traffic, so the canary gets measured.
 - `infra/local`: kind with NodePorts on localhost (8080 hub, 3000 Grafana, 8081 Argo CD, 9090 Prometheus). `infra/modules/platform`: Helm releases for argo-cd 10.20.12, argo-rollouts 2.44.1 and kube-prometheus-stack 96.9.1, plus argocd-apps 2.0.10 for the root app.
 - `tasks.py`: up, down, status, passwords, secrets, hub-image, fw-build, upload, backup, restore-drill. Secrets are random, kept in `.secrets/local.json` (gitignored), and created as k8s Secrets outside git.
-- `docs/runbooks.md`, README, and `.gitattributes` forcing LF line endings.
+- `Markdown/runbooks.md`, README, and `.gitattributes` forcing LF line endings.
 - Git: repo initialized with local user nongtanxd / noreply email. Remote is github.com/nongtanxd/Shipyard-SLOs, and commit f9e541e is pushed.
 - `python tasks.py up` WORKS: the cluster and all Helm releases are up.
 - NETWORK QUIRK: IPv6 to registry.terraform.io/releases.hashicorp.com fails on this PC. The helm 3.3.0 and kind 0.13.0 providers were downloaded over IPv4, verified by checksum, and put into %APPDATA%/terraform.d/plugins (the implicit local mirror). Any new provider (e.g. aws) needs the same trick.
@@ -71,9 +71,12 @@ It's a small internal developer platform for the STM32F767 oscilloscope firmware
 - Restore drill PASSED (1 build restored = 1 live).
 - When Argo CD gets stuck on an old hook, patch `status.operationState.phase=Terminating` on the Application, then delete the hook Job.
 - The CI bot reformats `deploy/apps/firmware-hub/kustomization.yaml` (kustomize edit), so always `git pull --rebase` before editing and pushing.
-- Beginner guide written: `docs/LEARNING.md`.
+- Beginner guide written: `Markdown/LEARNING.md`.
+
+## Session 4 (2026-12-20)
+- Renamed `docs/` to `Markdown/`, at the user's request, so they can find and read the docs easily. Runbook URLs in the alerts were updated.
 
 ## Next steps
-1. `infra/aws`: one t4g.small spot instance with k3s, a security group, and an AWS Budget alarm at $5 (max 300 THB a month). Mirror the aws provider over IPv4 (see the network quirk above). Ask the user before creating any AWS resources or an account.
+1. (LATER: the user wants AWS, but not now, since there's no work needing it yet) `infra/aws`: one t4g.small spot instance with k3s, a security group, and an AWS Budget alarm at $5 (max 300 THB a month). Mirror the aws provider over IPv4 (see the network quirk above). Ask the user before creating any AWS resources or an account.
 2. Record GIFs/screenshots of the canary rollback, Grafana and the hub UI for the README. Polish the README.
-3. Optional: Alertmanager receiver (e.g. email/Discord), the `docs/decisions/` ADRs, and README badges.
+3. Optional: Alertmanager receiver (e.g. email/Discord), the `Markdown/decisions/` ADRs, and README badges.

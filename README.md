@@ -13,7 +13,7 @@ The firmware ([pmipheta/project-mad](https://github.com/pmipheta/project-mad)) u
   - A 99% SLO with burn-rate alerts and runbooks.
   - Postgres with nightly backups and a restore drill.
 
-See [docs/architecture.md](docs/architecture.md) for the diagram.
+See [Markdown/architecture.md](Markdown/architecture.md) for the diagram. New to these tools? Start with [Markdown/LEARNING.md](Markdown/LEARNING.md).
 
 ## Run it locally (free)
 
@@ -41,5 +41,5 @@ python tasks.py passwords
 | `.github/workflows/` | `firmware.yml` (firmware CI), `hub.yml` (test, scan, push, GitOps tag bump) |
 | `deploy/` | Kustomize apps plus Argo CD Applications (the GitOps source of truth) |
 | `infra/` | Terraform: `local` (kind), `modules/platform` (Helm add-ons) |
-| `docs/` | Architecture, runbooks, progress log |
+| `Markdown/` | All the docs: beginner guide (LEARNING.md), architecture diagram, runbooks, progress log |
 | `tasks.py` | Task runner: up, down, fw-build, upload, backup, restore-drill |
