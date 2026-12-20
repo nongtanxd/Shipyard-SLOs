@@ -22,7 +22,7 @@ configMapGenerator:
 - literals:
   - SYNC_REPO=nongtanxd/Shipyard-SLOs
   - SYNC_INTERVAL=5m
-  - FAIL_RATE=0.3
+  - FAIL_RATE=0
   name: firmware-hub-config
 - files:
   - dashboard.json
