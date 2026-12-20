@@ -5,6 +5,9 @@ resources:
   - analysis.yaml
   - monitoring.yaml
 
+configurations:
+  - rollout-transform.yaml
+
 # CI (hub.yml) rewrites newTag with `kustomize edit set image` after each green build.
 # "local" is the tag `python tasks.py hub-image` loads straight into the kind cluster.
 images:

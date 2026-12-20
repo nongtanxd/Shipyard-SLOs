@@ -1,0 +1,15 @@
+# Teach Kustomize that a Rollout's pod template references ConfigMaps/Secrets, so it
+# rewrites generated names (with their content-hash suffix) there too, as it does for
+# Deployments. Without this the Rollout points at "firmware-hub-config" (no suffix).
+nameReference:
+  - kind: ConfigMap
+    version: v1
+    fieldSpecs:
+      - { kind: Rollout, path: spec/template/spec/containers/envFrom/configMapRef/name }
+      - { kind: Rollout, path: spec/template/spec/containers/env/valueFrom/configMapKeyRef/name }
+      - { kind: Rollout, path: spec/template/spec/volumes/configMap/name }
+  - kind: Secret
+    version: v1
+    fieldSpecs:
+      - { kind: Rollout, path: spec/template/spec/containers/envFrom/secretRef/name }
+      - { kind: Rollout, path: spec/template/spec/containers/env/valueFrom/secretKeyRef/name }
