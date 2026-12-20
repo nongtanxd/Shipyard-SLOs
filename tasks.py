@@ -104,7 +104,17 @@ def up():
 
 
 def down():
-    sh("terraform", f"-chdir={ROOT / 'infra' / 'local'}", "destroy", "-auto-approve", "-input=false")
+    # Delete the kind container directly instead of `terraform destroy`: uninstalling each
+    # Helm chart one by one can hang forever (kube-prometheus-stack waits on finalizers
+    # its already-removed operator should clear). Everything lives inside the container,
+    # so deleting it removes it all in seconds.
+    sh("kind", "delete", "cluster", "--name", CLUSTER)
+    # The local Terraform state only describes this throwaway cluster; drop it so the
+    # next `up` starts clean instead of refreshing resources that no longer exist.
+    local = ROOT / "infra" / "local"
+    for name in ("terraform.tfstate", "terraform.tfstate.backup", ".terraform.tfstate.lock.info"):
+        (local / name).unlink(missing_ok=True)
+    print("Local cluster deleted. Run `python tasks.py up` to start again.")
 
 
 def status():
