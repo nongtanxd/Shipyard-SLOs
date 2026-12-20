@@ -24,7 +24,6 @@ jobs:
       - name: Format check
         run: terraform fmt -check -recursive infra
       - name: Init (no backend, no credentials)
-        # -upgrade: the committed lock file was made on Windows, so refresh it for Linux here.
-        run: terraform -chdir=${{ matrix.dir }} init -backend=false -upgrade -input=false
+        run: terraform -chdir=${{ matrix.dir }} init -backend=false -input=false
       - name: Validate
         run: terraform -chdir=${{ matrix.dir }} validate
