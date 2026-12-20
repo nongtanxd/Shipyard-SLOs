@@ -9,6 +9,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}"
 
 # Runtime stage: distroless, no shell, runs as non-root (uid 65532). Image is ~15 MB.
 FROM gcr.io/distroless/static-debian12:nonroot
+LABEL org.opencontainers.image.source="https://github.com/nongtanxd/Shipyard-SLOs"
 COPY --from=build /firmware-hub /firmware-hub
 EXPOSE 8080
 USER nonroot:nonroot
