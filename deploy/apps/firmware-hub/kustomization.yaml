@@ -24,6 +24,11 @@ configMapGenerator:
   - SYNC_INTERVAL=5m
   - FAIL_RATE=0
   name: firmware-hub-config
+  options:
+    annotations:
+      # Never prune old generated ConfigMaps: during a canary the stable pods still use
+      # theirs, and pruning it breaks the very version we would roll back to.
+      argocd.argoproj.io/sync-options: Prune=false
 - files:
   - dashboard.json
   name: firmware-hub-dashboard
