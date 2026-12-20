@@ -1,0 +1,26 @@
+# The canary gate: the new version's own pods (matched by their pod-template hash) must
+# answer at least 95% of requests successfully, measured twice, 30 s apart.
+# One failed measurement aborts the rollout and Argo Rollouts scales the canary away.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: error-rate
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    - name: canary-error-ratio
+      interval: 30s
+      count: 2
+      failureLimit: 0
+      successCondition: len(result) > 0 && result[0] < 0.05
+      provider:
+        prometheus:
+          address: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+          query: |
+            (
+              sum(rate(http_requests_total{namespace="shipyard", pod_template_hash="{{args.canary-hash}}", code=~"5.."}[1m]))
+              or vector(0)
+            )
+            /
+            sum(rate(http_requests_total{namespace="shipyard", pod_template_hash="{{args.canary-hash}}"}[1m]))

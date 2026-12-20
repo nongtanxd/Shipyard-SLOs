@@ -1,0 +1,108 @@
+# Builds and tests the STM32 oscilloscope firmware (pmipheta/project-mad) in the toolchain
+# container and publishes each build as a GitHub Release "fw-<branch>-<sha7>" with
+# manifest.json + oscilloscope.bin. firmware-hub imports those releases.
+name: firmware
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "project-mad branch or commit to build"
+        default: main
+  schedule:
+    - cron: "0 */6 * * *" # pick up new commits on main every 6 hours
+  push:
+    branches: [main]
+    paths: ["toolchain/**", ".github/workflows/firmware.yml"]
+
+permissions:
+  contents: write # create releases
+
+concurrency:
+  group: firmware-${{ inputs.ref || 'main' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      FW_REPO: pmipheta/project-mad
+      FW_REF: ${{ inputs.ref || 'main' }} # used only via "$FW_REF" in scripts
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the firmware
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.FW_REPO }}
+          ref: ${{ env.FW_REF }}
+          path: fw-src
+
+      - name: Work out the release tag
+        id: meta
+        run: |
+          sha=$(git -C fw-src rev-parse HEAD)
+          branch=$(echo "$FW_REF" | tr '/' '-')
+          tag="fw-${branch}-${sha:0:7}"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "msg=$(git -C fw-src log -1 --format=%s)" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists, nothing to do."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.meta.outputs.exists != 'true'
+
+      - name: Build the toolchain image (cached)
+        if: steps.meta.outputs.exists != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: toolchain
+          load: true
+          tags: fw-toolchain:ci
+          cache-from: type=gha,scope=toolchain
+          cache-to: type=gha,scope=toolchain,mode=max
+
+      - name: Build and test the firmware
+        if: steps.meta.outputs.exists != 'true'
+        env: # passed through env, never pasted into the script: commit messages are untrusted
+          SHA: ${{ steps.meta.outputs.sha }}
+          MSG: ${{ steps.meta.outputs.msg }}
+        run: |
+          mkdir -p out && chmod 777 out
+          docker run --rm \
+            -v "$PWD/fw-src:/src:ro" -v "$PWD/out:/out" \
+            -e FW_REPO -e FW_BRANCH="$FW_REF" \
+            -e FW_COMMIT="$SHA" -e FW_COMMIT_MSG="$MSG" \
+            fw-toolchain:ci /src /out
+          jq . out/manifest.json
+
+      - name: Write the job summary
+        if: steps.meta.outputs.exists != 'true'
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          m = json.load(open("out/manifest.json"))
+          t, s = m["tests"], m["size"]
+          print(f"### Firmware {m['branch']} @ {m['commit'][:7]}")
+          print(f"- Host tests: **{t['passed']}/{t['total']}** suites passed")
+          print(f"- Flash: {s['flash_bytes']/1024:.1f} KiB, RAM: {s['ram_bytes']/1024:.1f} KiB")
+          print(f"- Compiler warnings: {m['warnings']}")
+          for x in t["suites"]:
+              print(f"  - {'✅' if x['passed'] else '❌'} `{x['name']}`")
+          EOF
+
+      - name: Publish the release
+        if: steps.meta.outputs.exists != 'true'
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          SHA: ${{ steps.meta.outputs.sha }}
+          MSG: ${{ steps.meta.outputs.msg }}
+        run: |
+          gh release create "$TAG" \
+            out/manifest.json out/oscilloscope.bin out/oscilloscope.elf out/build.log out/tests.log \
+            --title "Firmware $FW_REF @ ${SHA:0:7}" \
+            --notes "Built from $FW_REPO@$SHA: $MSG" \
+            --latest=false

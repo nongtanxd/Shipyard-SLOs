@@ -1,0 +1,8 @@
+# local secrets and build output
+.secrets/
+out/
+# terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log

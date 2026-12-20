@@ -1,0 +1,55 @@
+# Nightly logical backup: pg_dump (custom format) to a separate volume, keeping 7 days.
+# `python tasks.py restore-drill` proves the newest dump really restores.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pg-backups
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: { storage: 1Gi }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: pg-backup
+spec:
+  schedule: "0 2 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 70
+            runAsGroup: 70
+            fsGroup: 70
+          containers:
+            - name: backup
+              image: postgres:16-alpine
+              env:
+                - { name: PGHOST, value: postgres }
+                - { name: PGUSER, value: hub }
+                - { name: PGDATABASE, value: hub }
+                - name: PGPASSWORD
+                  valueFrom: { secretKeyRef: { name: postgres-auth, key: password } }
+              command: [sh, -c]
+              args:
+                - |
+                  set -eu
+                  f=/backups/hub-$(date -u +%Y%m%dT%H%M%SZ).dump
+                  pg_dump -Fc -f "$f.tmp" && mv "$f.tmp" "$f"
+                  echo "backup written: $f ($(du -h "$f" | cut -f1))"
+                  find /backups -name 'hub-*.dump' -mtime +7 -delete
+                  ls -lh /backups
+              resources:
+                requests: { cpu: 20m, memory: 64Mi }
+              volumeMounts:
+                - { name: backups, mountPath: /backups }
+          volumes:
+            - name: backups
+              persistentVolumeClaim: { claimName: pg-backups }

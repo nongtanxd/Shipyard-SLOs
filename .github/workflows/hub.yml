@@ -1,0 +1,97 @@
+# CI for firmware-hub: test (with a real Postgres) -> build image -> scan -> push to GHCR
+# -> bump the image tag in deploy/ so Argo CD rolls it out (GitOps: git is the source of truth).
+name: firmware-hub
+
+on:
+  pull_request:
+    paths: ["services/firmware-hub/**", ".github/workflows/hub.yml"]
+  push:
+    branches: [main]
+    paths: ["services/firmware-hub/**", ".github/workflows/hub.yml"]
+
+permissions:
+  contents: write  # commit the tag bump
+  packages: write  # push to GHCR
+
+defaults:
+  run:
+    working-directory: services/firmware-hub
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/firmware-hub/go.mod
+          cache-dependency-path: services/firmware-hub/go.sum
+      - run: test -z "$(gofmt -l .)" || (gofmt -l . && echo "run gofmt" && exit 1)
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/firmware-hub
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lowercase the image name (GHCR requires it)
+        run: echo "IMAGE=${IMAGE,,}" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: github.event_name == 'push'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: services/firmware-hub
+          load: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          build-args: VERSION=${{ github.sha }}
+          cache-from: type=gha,scope=hub
+          cache-to: type=gha,scope=hub,mode=max
+      - name: Scan for vulnerabilities (fail on fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Push
+        if: github.event_name == 'push'
+        working-directory: .
+        run: docker push "$IMAGE:${{ github.sha }}"
+
+  deploy:
+    # Promote by editing git, not by touching the cluster. Argo CD notices and rolls out.
+    needs: image
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/apps/firmware-hub
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bump the image tag
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/firmware-hub"
+          kustomize edit set image "firmware-hub=${image}:${GITHUB_SHA}"
+          git config user.name "shipyard-bot"
+          git config user.email "shipyard-bot@users.noreply.github.com"
+          git commit -am "deploy: firmware-hub ${GITHUB_SHA::7}"
+          git pull --rebase && git push

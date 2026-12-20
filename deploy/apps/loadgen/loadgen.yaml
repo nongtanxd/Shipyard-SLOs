@@ -1,0 +1,30 @@
+# Synthetic traffic: a few requests per second against firmware-hub, like real users
+# browsing builds. It gives Prometheus data to judge each canary on, even with no humans.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loadgen
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: loadgen }
+  template:
+    metadata:
+      labels: { app: loadgen }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 100 }
+      containers:
+        - name: loadgen
+          image: curlimages/curl:8.11.1
+          command: [sh, -c]
+          args:
+            - |
+              while true; do
+                for p in / /api/builds /api/builds?branch=main /builds/1 /api/version; do
+                  curl -s -o /dev/null --max-time 3 "http://firmware-hub$p" || true
+                done
+                sleep 0.5
+              done
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 32Mi }

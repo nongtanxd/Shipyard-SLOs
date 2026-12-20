@@ -1,0 +1,98 @@
+# firmware-hub runs as an Argo Rollout instead of a Deployment, so every new version is
+# released as a canary and checked against Prometheus before it gets all the traffic.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: firmware-hub
+spec:
+  replicas: 5 # 5 pods so that "20%" means exactly one canary pod
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { app: firmware-hub }
+  strategy:
+    canary:
+      maxSurge: 1
+      maxUnavailable: 0
+      steps:
+        - setWeight: 20
+        - pause: { duration: 60s } # let the canary collect a minute of real traffic
+        - analysis:
+            templates: [{ templateName: error-rate }]
+            args:
+              - name: canary-hash
+                valueFrom: { podTemplateHashValue: Latest }
+        - setWeight: 50
+        - pause: { duration: 60s }
+        - analysis:
+            templates: [{ templateName: error-rate }]
+            args:
+              - name: canary-hash
+                valueFrom: { podTemplateHashValue: Latest }
+        # then 100%: the Rollout promotes itself
+  template:
+    metadata:
+      labels: { app: firmware-hub }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: hub
+          image: firmware-hub # real name and tag are set in kustomization.yaml (CI bumps it)
+          ports: [{ name: http, containerPort: 8080 }]
+          envFrom:
+            - configMapRef: { name: firmware-hub-config }
+            - secretRef: { name: firmware-hub-env } # DATABASE_URL, UPLOAD_TOKEN (not in git)
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp } # multipart uploads may spill to disk
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 16Mi }
+---
+# Run database migrations before Argo CD syncs a new version (pre-deploy step).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: firmware-hub-migrate
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 10 # on the very first deploy Postgres may still be starting
+  template:
+    spec:
+      restartPolicy: OnFailure
+      securityContext: { runAsNonRoot: true }
+      containers:
+        - name: migrate
+          image: firmware-hub
+          args: [migrate]
+          envFrom:
+            - secretRef: { name: firmware-hub-env }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: firmware-hub
+  labels: { app: firmware-hub }
+spec:
+  type: NodePort
+  selector: { app: firmware-hub }
+  ports:
+    - { name: http, port: 80, targetPort: http, nodePort: 30080 }

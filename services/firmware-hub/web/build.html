@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><title>Build #{{.B.ID}} · Firmware Hub</title>{{template "head"}}</head>
+<body>{{template "header"}}
+{{with .B}}
+<main>
+  <div class="card">
+    <h2>Build #{{.ID}} · {{.Manifest.Branch}}</h2>
+    <p><code>{{.Manifest.Commit}}</code><br>{{.Manifest.CommitMessage}}</p>
+    <p>Repo: <a href="https://github.com/{{.Manifest.Repo}}/commit/{{.Manifest.Commit}}">{{.Manifest.Repo}}</a>
+       · built {{ago .Manifest.BuiltAt}} · source: {{.Source}}</p>
+    <a class="btn" href="/builds/{{.ID}}/firmware.bin">Download firmware ({{kib .Manifest.Firmware.Bytes}})</a>
+    <p><small>SHA-256 <code>{{.Manifest.Firmware.SHA256}}</code><br>
+      Flash it with: <code>STM32_Programmer_CLI -c port=SWD -w oscilloscope.bin 0x08000000 -v -rst</code></small></p>
+  </div>
+
+  <div class="card">
+    <h3>Host tests: <span class="{{if .TestsGreen}}pass{{else}}fail{{end}}">{{.Manifest.Tests.Passed}}/{{.Manifest.Tests.Total}} suites passed</span></h3>
+    <table>
+      {{range .Manifest.Tests.Suites}}<tr><td><code>{{.Name}}</code></td>
+        <td class="{{if .Passed}}pass{{else}}fail{{end}}">{{if .Passed}}PASS{{else}}FAIL{{end}}</td></tr>{{end}}
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>Size</h3>
+    <table>
+      <tr><th></th><th>This build</th>{{if $.Prev}}<th>vs build #{{$.Prev.ID}}</th>{{end}}</tr>
+      <tr><td>Flash (text + data)</td><td>{{kib .Manifest.Size.FlashBytes}}</td>
+        {{if $.Prev}}<td>{{delta .Manifest.Size.FlashBytes $.Prev.Manifest.Size.FlashBytes}}</td>{{end}}</tr>
+      <tr><td>RAM (data + bss)</td><td>{{kib .Manifest.Size.RAMBytes}}</td>
+        {{if $.Prev}}<td>{{delta .Manifest.Size.RAMBytes $.Prev.Manifest.Size.RAMBytes}}</td>{{end}}</tr>
+    </table>
+    <p><small>{{.Manifest.Toolchain}} · {{.Manifest.Warnings}} compiler warnings</small></p>
+  </div>
+</main>
+{{end}}
+{{template "footer" .Version}}
+</body></html>

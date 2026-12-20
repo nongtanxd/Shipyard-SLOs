@@ -1,0 +1,70 @@
+# Scrape firmware-hub, and define its SLO: 99% of requests succeed over 30 days.
+# Alerts use multi-window burn rates (Google SRE workbook): page when the error budget
+# burns 14.4x too fast (gone in ~2 days), warn at 6x (gone in ~5 days).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: firmware-hub
+spec:
+  selector:
+    matchLabels: { app: firmware-hub }
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 10s
+      relabelings:
+        # Keep the Rollouts pod-template hash so the canary gate can query only canary pods.
+        - sourceLabels: [__meta_kubernetes_pod_label_rollouts_pod_template_hash]
+          targetLabel: pod_template_hash
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: firmware-hub-slo
+spec:
+  groups:
+    - name: firmware-hub-sli
+      interval: 30s
+      rules:
+        - record: slo:sli_error:ratio_rate5m
+          expr: sum(rate(http_requests_total{namespace="shipyard",code=~"5.."}[5m])) / sum(rate(http_requests_total{namespace="shipyard"}[5m]))
+        - record: slo:sli_error:ratio_rate30m
+          expr: sum(rate(http_requests_total{namespace="shipyard",code=~"5.."}[30m])) / sum(rate(http_requests_total{namespace="shipyard"}[30m]))
+        - record: slo:sli_error:ratio_rate1h
+          expr: sum(rate(http_requests_total{namespace="shipyard",code=~"5.."}[1h])) / sum(rate(http_requests_total{namespace="shipyard"}[1h]))
+        - record: slo:sli_error:ratio_rate6h
+          expr: sum(rate(http_requests_total{namespace="shipyard",code=~"5.."}[6h])) / sum(rate(http_requests_total{namespace="shipyard"}[6h]))
+        - record: slo:sli_error:ratio_rate30d
+          expr: sum(increase(http_requests_total{namespace="shipyard",code=~"5.."}[30d])) / sum(increase(http_requests_total{namespace="shipyard"}[30d]))
+        - record: slo:error_budget_remaining:ratio
+          expr: 1 - (slo:sli_error:ratio_rate30d / 0.01)
+    - name: firmware-hub-alerts
+      rules:
+        - alert: FirmwareHubErrorBudgetBurnFast
+          expr: slo:sli_error:ratio_rate5m > (14.4 * 0.01) and slo:sli_error:ratio_rate1h > (14.4 * 0.01)
+          for: 2m
+          labels: { severity: critical }
+          annotations:
+            summary: firmware-hub is burning its error budget 14.4x too fast
+            runbook_url: https://github.com/nongtanxd/Shipyard-SLOs/blob/main/docs/runbooks.md#firmwarehuberrorbudgetburnfast
+        - alert: FirmwareHubErrorBudgetBurnSlow
+          expr: slo:sli_error:ratio_rate30m > (6 * 0.01) and slo:sli_error:ratio_rate6h > (6 * 0.01)
+          for: 15m
+          labels: { severity: warning }
+          annotations:
+            summary: firmware-hub is burning its error budget 6x too fast
+            runbook_url: https://github.com/nongtanxd/Shipyard-SLOs/blob/main/docs/runbooks.md#firmwarehuberrorbudgetburnslow
+        - alert: FirmwareHubDown
+          expr: absent(up{namespace="shipyard", service="firmware-hub"} == 1)
+          for: 5m
+          labels: { severity: critical }
+          annotations:
+            summary: no firmware-hub pod is being scraped
+            runbook_url: https://github.com/nongtanxd/Shipyard-SLOs/blob/main/docs/runbooks.md#firmwarehubdown
+        - alert: FirmwareHubSyncStale
+          expr: time() - firmware_hub_last_sync_success_timestamp_seconds > 3600
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: no successful GitHub release sync for over an hour
+            runbook_url: https://github.com/nongtanxd/Shipyard-SLOs/blob/main/docs/runbooks.md#firmwarehubsyncstale

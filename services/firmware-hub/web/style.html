@@ -1,0 +1,21 @@
+{{define "head"}}<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0; background: #f6f7f9; color: #1d2330; }
+  header { background: #1d2330; color: #fff; padding: 14px 24px; display: flex; align-items: baseline; gap: 16px; }
+  header a { color: #fff; text-decoration: none; font-weight: 600; font-size: 18px; }
+  header span { color: #9aa4b5; font-size: 13px; }
+  main { max-width: 1000px; margin: 24px auto; padding: 0 16px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid #e6e8ec; font-size: 14px; }
+  th { background: #eef0f4; font-weight: 600; }
+  code { font: 13px ui-monospace, monospace; }
+  .pass { color: #1a7f37; font-weight: 600; } .fail { color: #c62828; font-weight: 600; }
+  .tag { display: inline-block; background: #e3f2e8; color: #1a7f37; border-radius: 4px; padding: 0 6px; font-size: 12px; margin-left: 6px; }
+  .branches a { margin-right: 10px; } .branches a.on { font-weight: 700; }
+  .card { background: #fff; border-radius: 8px; padding: 16px 20px; margin-bottom: 16px; }
+  .btn { display: inline-block; background: #2557d6; color: #fff; padding: 8px 14px; border-radius: 6px; text-decoration: none; }
+  footer { text-align: center; color: #8a93a3; font-size: 12px; margin: 30px 0; }
+</style>{{end}}
+{{define "header"}}<header><a href="/">Firmware Hub</a><span>STM32F767 oscilloscope builds</span></header>{{end}}
+{{define "footer"}}<footer>firmware-hub {{.}} · built and tested automatically by Shipyard CI</footer>{{end}}

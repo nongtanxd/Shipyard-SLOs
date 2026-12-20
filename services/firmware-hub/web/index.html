@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><title>Firmware Hub</title>{{template "head"}}</head>
+<body>{{template "header"}}
+<main>
+  <p class="branches">Branch:
+    <a href="/" {{if eq .Branch ""}}class="on"{{end}}>all</a>
+    {{range .Branches}}<a href="/?branch={{.}}" {{if eq . $.Branch}}class="on"{{end}}>{{.}}</a>{{end}}
+  </p>
+  {{if .Builds}}
+  <table>
+    <tr><th>#</th><th>Branch</th><th>Commit</th><th>Host tests</th><th>Flash</th><th>Built</th><th></th></tr>
+    {{range .Builds}}
+    <tr>
+      <td><a href="/builds/{{.ID}}">{{.ID}}</a></td>
+      <td>{{.Manifest.Branch}}{{if eq (index $.Latest .Manifest.Branch) .ID}}<span class="tag">latest green</span>{{end}}</td>
+      <td><code>{{short .Manifest.Commit}}</code> {{.Manifest.CommitMessage}}</td>
+      <td class="{{if .TestsGreen}}pass{{else}}fail{{end}}">{{.Manifest.Tests.Passed}}/{{.Manifest.Tests.Total}}</td>
+      <td>{{kib .Manifest.Size.FlashBytes}}</td>
+      <td>{{ago .Manifest.BuiltAt}}</td>
+      <td><a href="/builds/{{.ID}}/firmware.bin">.bin</a></td>
+    </tr>
+    {{end}}
+  </table>
+  {{else}}
+  <div class="card">No builds yet. Run the firmware CI workflow, or upload one with <code>make upload</code>.</div>
+  {{end}}
+</main>
+{{template "footer" .Version}}
+</body></html>
