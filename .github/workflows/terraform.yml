@@ -1,0 +1,30 @@
+# Checks every Terraform root on each change. It needs no cloud credentials: it only
+# validates the code, it never plans or applies against AWS.
+name: terraform
+
+on:
+  pull_request:
+    paths: ["infra/**", ".github/workflows/terraform.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/**", ".github/workflows/terraform.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        dir: [infra/local, infra/aws, infra/aws/platform]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - name: Format check
+        run: terraform fmt -check -recursive infra
+      - name: Init (no backend, no credentials)
+        # -upgrade: the committed lock file was made on Windows, so refresh it for Linux here.
+        run: terraform -chdir=${{ matrix.dir }} init -backend=false -upgrade -input=false
+      - name: Validate
+        run: terraform -chdir=${{ matrix.dir }} validate

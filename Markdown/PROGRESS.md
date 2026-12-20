@@ -83,7 +83,15 @@ It's a small internal developer platform for the STM32F767 oscilloscope firmware
 - Uploaded builds of feature/rtos-modules (13/14), feature/remove-uart (12/13) and feature/remove-llm-comments (5/13, identical sha256 to main, a test-harness regression). The pre-FreeRTOS branches use a different layout and aren't supported.
 - README rewritten: badges, problem, features, rollback demo transcript, findings, screenshots.
 
+## Session 6 (2026-12-20): AWS code written, NOT applied (no account yet, $0 spent)
+- `infra/aws` (step 1): a VPC with one public subnet and an IGW (no NAT), a security group open only to admin_cidr, a t4g.medium spot instance running Ubuntu 24.04 arm64 with k3s (stable channel, traefik off, 2 GB swap), IMDSv2, an encrypted gp3 20 GB disk, and an AWS Budget of $5 with emails at 80% actual / 100% forecast.
+- `infra/aws/platform` (step 2): the same platform module through the fetched kubeconfig, with anonymous read OFF.
+- `tasks.py aws-up EMAIL`: gets your IPv4 address, makes an ssh key in .secrets, applies step 1, waits for k3s over ssh, fetches the kubeconfig, applies step 2 and creates the secrets. `aws-down` destroys everything.
+- The aws provider 6.75.0 is mirrored over IPv4 into the plugins folder. Both roots pass `terraform validate`.
+- `.github/workflows/terraform.yml`: fmt check plus init/validate for all 3 roots (no credentials).
+- To actually use it: the user creates an AWS account and an access key (env AWS_ACCESS_KEY_ID/SECRET or `aws configure`), then runs `python tasks.py aws-up their@email`. The demo runs, then `aws-down`.
+
 ## Next steps
-1. (LATER: the user wants AWS, but not now, since there's no work needing it yet) `infra/aws`: one t4g.small spot instance with k3s, a security group, and an AWS Budget alarm at $5 (max 300 THB a month). Mirror the aws provider over IPv4 (see the network quirk above). Ask the user before creating any AWS resources or an account.
+1. (CODE DONE; apply later when the user has an AWS account) `infra/aws`: one t4g.small spot instance with k3s, a security group, and an AWS Budget alarm at $5 (max 300 THB a month). Mirror the aws provider over IPv4 (see the network quirk above). Ask the user before creating any AWS resources or an account.
 2. (done) README screenshots and polish.
 3. Optional: Alertmanager receiver (e.g. email/Discord), the `Markdown/decisions/` ADRs, and README badges.

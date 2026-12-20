@@ -10,6 +10,10 @@
   python tasks.py upload          upload out/ to the local hub (http://localhost:8080)
   python tasks.py backup          run the pg_dump backup job now
   python tasks.py restore-drill   restore the newest backup into a scratch DB and compare
+
+  AWS (costs money while it runs; see infra/aws/main.tf):
+  python tasks.py aws-up EMAIL    create one k3s spot server + platform; EMAIL gets budget alerts
+  python tasks.py aws-down        destroy everything on AWS (do this after every demo)
 """
 import base64
 import json
@@ -36,8 +40,11 @@ def sh(*cmd, check=True, capture=False, input=None, quiet=False):
     return r.stdout.strip() if capture else r.returncode
 
 
+KUBE_ARGS = ["--context", CTX]  # aws-up switches this to the AWS kubeconfig
+
+
 def kubectl(*args, **kw):
-    return sh("kubectl", "--context", CTX, *args, **kw)
+    return sh("kubectl", *KUBE_ARGS, *args, **kw)
 
 
 def local_secrets() -> dict:
@@ -184,10 +191,69 @@ def restore_drill():
     sys.exit(0 if ok else 1)
 
 
+AWS_DIR = ROOT / "infra" / "aws"
+AWS_KEY = ROOT / ".secrets" / "aws_ed25519"
+AWS_KUBECONFIG = ROOT / ".secrets" / "aws-kubeconfig.yaml"
+
+
+def aws_vars(email="unused@example.com", cidr="192.0.2.1/32"):
+    if not AWS_KEY.exists():
+        AWS_KEY.parent.mkdir(exist_ok=True)
+        sh("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "shipyard", "-f", str(AWS_KEY))
+    pub = Path(str(AWS_KEY) + ".pub").read_text().strip()
+    return ["-var", f"admin_cidr={cidr}", "-var", f"ssh_public_key={pub}", "-var", f"alert_email={email}"]
+
+
+def aws_up(alert_email):
+    """Step 1: network + spot server + budget. Step 2: platform add-ons via Helm."""
+    global KUBE_ARGS
+    my_ip = sh("curl", "-4", "-s", "https://checkip.amazonaws.com", capture=True)
+    tf = ["terraform", f"-chdir={AWS_DIR}"]
+    sh(*tf, "init", "-input=false")
+    sh(*tf, "apply", "-auto-approve", "-input=false", *aws_vars(alert_email, f"{my_ip}/32"))
+    ip = sh(*tf, "output", "-raw", "public_ip", capture=True)
+
+    ssh = ["ssh", "-i", str(AWS_KEY), "-o", "StrictHostKeyChecking=accept-new",
+           "-o", "ConnectTimeout=10", f"ubuntu@{ip}"]
+    print(f"waiting for k3s on {ip} ...", flush=True)
+    for _ in range(40):
+        if sh(*ssh, "sudo k3s kubectl get nodes", check=False, capture=False, quiet=True) == 0:
+            break
+        time.sleep(15)
+    else:
+        sys.exit("k3s did not come up in 10 minutes; check: " + " ".join(ssh) + " 'sudo journalctl -u k3s'")
+    kubeconfig = sh(*ssh, "sudo cat /etc/rancher/k3s/k3s.yaml", capture=True, quiet=True)
+    kubeconfig = kubeconfig.replace("127.0.0.1", ip).replace(": default", ": shipyard-aws")
+    AWS_KUBECONFIG.write_text(kubeconfig)
+
+    ptf = ["terraform", f"-chdir={AWS_DIR / 'platform'}"]
+    sh(*ptf, "init", "-input=false")
+    sh(*ptf, "apply", "-auto-approve", "-input=false", "-var", f"kubeconfig={AWS_KUBECONFIG}")
+    KUBE_ARGS = ["--kubeconfig", str(AWS_KUBECONFIG), "--context", "shipyard-aws"]
+    apply_secrets()
+    print(f"\nAWS platform is up (reachable only from {my_ip}):")
+    print(f"  firmware-hub  http://{ip}:30080      Grafana http://{ip}:30300")
+    print(f"  Argo CD       http://{ip}:30081      Prometheus http://{ip}:30090")
+    print(f"  kubectl --kubeconfig {AWS_KUBECONFIG} get pods -A")
+    print("REMEMBER: python tasks.py aws-down when you are done (it costs money while running).")
+
+
+def aws_down():
+    ptf = ["terraform", f"-chdir={AWS_DIR / 'platform'}"]
+    if AWS_KUBECONFIG.exists():
+        # Best effort: the server is about to disappear anyway.
+        sh(*ptf, "destroy", "-auto-approve", "-input=false", "-var", f"kubeconfig={AWS_KUBECONFIG}", check=False)
+    for f in (AWS_DIR / "platform").glob("terraform.tfstate*"):
+        f.unlink()
+    sh("terraform", f"-chdir={AWS_DIR}", "destroy", "-auto-approve", "-input=false", *aws_vars())
+    AWS_KUBECONFIG.unlink(missing_ok=True)
+    print("All AWS resources are destroyed. Nothing is running, so nothing is billed.")
+
+
 COMMANDS = {
     "up": up, "down": down, "status": status, "passwords": passwords, "secrets": apply_secrets,
     "hub-image": hub_image, "fw-build": fw_build, "upload": upload, "backup": backup,
-    "restore-drill": restore_drill,
+    "restore-drill": restore_drill, "aws-up": aws_up, "aws-down": aws_down,
 }
 
 if __name__ == "__main__":
