@@ -98,7 +98,7 @@ It's a small internal developer platform for the STM32F767 oscilloscope firmware
 - Workflows: `app-build.yml` (reusable, called by app repos) and `apps-sync.yml` (every 10 minutes, on dispatch, and on apps.toml changes; it fails if deploy/ isn't re-rendered).
 - `examples/demo-app` (Go stdlib, hand-written /metrics). It was tested in kind with a local image: healthy, and scraped with pod_template_hash.
 - `tasks.py apps` / `tasks.py open NAME`.
-- WAITING ON THE USER: create the empty public repo nongtanxd/shipyard-demo-app. Then push `examples/demo-app` to it and verify the full loop (build → sync → canary).
+- The user chose NOT to make a demo repo. The demo-app entry was removed (it's now a commented example in apps.toml). The full loop gets its first real test when the user adds their next real project repo. `examples/demo-app` stays as a template.
 - User's Claude Code settings: C:\Users\admin\.claude\settings.json.
 
 ## Next steps

@@ -14,9 +14,10 @@
 #            enables the automatic error-rate check and SLO alerts    default false
 #   env      plain settings passed to the app, e.g. { GREETING = "hi" }
 
-[[app]]
-name = "demo-app"
-repo = "https://github.com/nongtanxd/shipyard-demo-app"
-health = "/healthz"
-metrics = true
-env = { GREETING = "Hello from Shipyard" }
+# Example (copy, uncomment, change the repo, then run: python tasks.py apps):
+# [[app]]
+# name = "demo-app"
+# repo = "https://github.com/nongtanxd/shipyard-demo-app"
+# health = "/healthz"
+# metrics = true
+# env = { GREETING = "Hello from Shipyard" }
